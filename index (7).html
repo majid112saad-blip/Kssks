@@ -1,0 +1,1595 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>صائد الوحش - MM2 ثلاثية الأبعاد (منظور أول)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-user-select: none; user-select: none; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #07090d; color: #f3f5f8;
+    font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+    touch-action: none;
+  }
+  canvas { display: block; width: 100vw; height: 100vh; }
+
+  #hud {
+    position: fixed; inset: 0; pointer-events: none; z-index: 10;
+    display: none;
+  }
+  .top-bar {
+    position: absolute; top: 12px; left: 12px; right: 12px;
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;
+  }
+  .hud-card {
+    background: rgba(12, 16, 24, 0.72);
+    border: 1px solid rgba(255,255,255,0.14);
+    backdrop-filter: blur(8px);
+    border-radius: 12px; padding: 8px 14px;
+    font-size: 13px; line-height: 1.5;
+  }
+  .role-badge {
+    display: inline-block; padding: 2px 10px; border-radius: 999px;
+    font-weight: 800; font-size: 13px; margin-bottom: 4px;
+  }
+  .role-sheriff { background: rgba(37, 99, 235, 0.3); border: 1px solid #60a5fa; color: #93c5fd; }
+  .role-monster { background: rgba(220, 38, 38, 0.3); border: 1px solid #f87171; color: #fca5a5; }
+  .role-innocent { background: rgba(16, 185, 129, 0.28); border: 1px solid #34d399; color: #6ee7b7; }
+
+  #crosshair {
+    position: absolute; left: 50%; top: 50%;
+    width: 18px; height: 18px; transform: translate(-50%, -50%);
+    pointer-events: none;
+  }
+  #crosshair::before, #crosshair::after {
+    content: ""; position: absolute; background: rgba(255,255,255,0.85);
+    box-shadow: 0 0 4px rgba(0,0,0,0.8);
+  }
+  #crosshair::before { left: 8px; top: 0; width: 2px; height: 18px; }
+  #crosshair::after { top: 8px; left: 0; width: 18px; height: 2px; }
+
+  #banner {
+    position: absolute; top: 18%; left: 50%; transform: translateX(-50%);
+    background: rgba(10, 14, 22, 0.85); border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 14px; padding: 10px 22px; font-size: 16px; font-weight: 700;
+    text-align: center; opacity: 0; transition: opacity 0.25s ease;
+    max-width: 85vw;
+  }
+  #banner.show { opacity: 1; }
+
+  /* يسار الشاشة: عصا المشي والقفز */
+  #left-controls {
+    position: fixed; left: 18px; bottom: 18px;
+    width: 170px; height: 170px; z-index: 20;
+    pointer-events: auto; display: none;
+  }
+  #joy-base {
+    position: absolute; left: 10px; bottom: 10px;
+    width: 126px; height: 126px; border-radius: 50%;
+    background: rgba(255,255,255,0.08);
+    border: 2px solid rgba(255,255,255,0.22);
+    backdrop-filter: blur(4px);
+  }
+  #joy-knob {
+    position: absolute; left: 50%; top: 50%;
+    width: 52px; height: 52px; border-radius: 50%;
+    transform: translate(-50%, -50%);
+    background: rgba(255,255,255,0.34);
+    border: 2px solid rgba(255,255,255,0.75);
+    box-shadow: 0 4px 14px rgba(0,0,0,0.45);
+  }
+  #btn-jump {
+    position: absolute; right: 0; top: 4px;
+    width: 54px; height: 54px; border-radius: 50%;
+    background: rgba(30, 41, 59, 0.78);
+    border: 1.5px solid rgba(255,255,255,0.3);
+    color: #fff; font-weight: 700; font-size: 12px;
+    cursor: pointer;
+  }
+
+  /* يمين الشاشة: القدرات والأكشن */
+  #right-controls {
+    position: fixed; right: 18px; bottom: 18px;
+    z-index: 20; pointer-events: auto; display: none;
+    display: flex; flex-direction: column; align-items: flex-end; gap: 10px;
+  }
+  .action-row { display: flex; gap: 10px; align-items: center; }
+  .ctrl-btn {
+    min-width: 68px; height: 62px; padding: 0 12px;
+    border-radius: 16px;
+    background: rgba(15, 23, 42, 0.82);
+    border: 1.5px solid rgba(255,255,255,0.28);
+    color: #f8fafc; font-weight: 700; font-size: 12px;
+    cursor: pointer; position: relative; overflow: hidden;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.4);
+  }
+  .ctrl-btn:active { transform: scale(0.95); }
+  .ctrl-btn.primary-fire {
+    width: 82px; height: 82px; border-radius: 50%;
+    background: rgba(220, 38, 38, 0.82); border-color: #fca5a5;
+    font-size: 14px;
+  }
+  .ctrl-btn.sheriff-fire {
+    background: rgba(37, 99, 235, 0.85); border-color: #93c5fd;
+  }
+  .ctrl-btn.cooldown-active::after {
+    content: attr(data-cd);
+    position: absolute; inset: 0;
+    background: rgba(0,0,0,0.72);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px; color: #fde047; font-weight: 800;
+  }
+
+  /* شاشة البداية والإعدادات */
+  #overlay {
+    position: fixed; inset: 0; z-index: 30;
+    background: radial-gradient(circle at top, rgba(24,33,51,0.94), rgba(6,9,15,0.98));
+    display: flex; align-items: center; justify-content: center; padding: 16px;
+    overflow-y: auto;
+  }
+  .menu-box {
+    width: 100%; max-width: 540px;
+    background: rgba(15, 21, 33, 0.92);
+    border: 1px solid rgba(255,255,255,0.15);
+    border-radius: 20px; padding: 22px;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.65);
+  }
+  .menu-box h1 { font-size: 22px; margin-bottom: 6px; color: #f8fafc; }
+  .menu-box p.sub { font-size: 13px; color: #94a3b8; margin-bottom: 16px; line-height: 1.5; }
+  .field-group { margin-bottom: 14px; }
+  .field-group label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 6px; color: #cbd5e1; }
+  .seg-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .seg-btn {
+    padding: 10px 8px; border-radius: 12px;
+    background: rgba(30, 41, 59, 0.7);
+    border: 1px solid rgba(255,255,255,0.14);
+    color: #e2e8f0; font-size: 13px; font-weight: 700; cursor: pointer;
+  }
+  .seg-btn.active {
+    background: rgba(37, 99, 235, 0.35);
+    border-color: #60a5fa; color: #fff;
+  }
+  input[type="text"] {
+    width: 100%; padding: 10px 12px; border-radius: 12px;
+    background: rgba(15, 23, 42, 0.9); border: 1px solid rgba(255,255,255,0.18);
+    color: #fff; font-size: 14px; outline: none;
+  }
+  .start-btn {
+    width: 100%; padding: 13px; border-radius: 14px; border: none;
+    background: linear-gradient(135deg, #2563eb, #1d4ed8);
+    color: #fff; font-size: 16px; font-weight: 800; cursor: pointer;
+    margin-top: 8px; box-shadow: 0 8px 24px rgba(37,99,235,0.35);
+  }
+  .help-note {
+    margin-top: 12px; font-size: 12px; color: #94a3b8; line-height: 1.6;
+    background: rgba(255,255,255,0.04); padding: 10px 12px; border-radius: 12px;
+  }
+  #round-end-modal {
+    position: fixed; inset: 0; z-index: 35;
+    background: rgba(4, 7, 12, 0.85);
+    display: none; align-items: center; justify-content: center; padding: 16px;
+  }
+  .end-card {
+    background: #111827; border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 18px; padding: 24px; max-width: 400px; width: 100%; text-align: center;
+  }
+  .end-card h2 { font-size: 22px; margin-bottom: 8px; }
+  .end-card p { font-size: 14px; color: #cbd5e1; margin-bottom: 18px; }
+</style>
+</head>
+<body>
+
+<canvas id="game-canvas"></canvas>
+
+<div id="hud">
+  <div class="top-bar">
+    <div class="hud-card">
+      <div id="role-badge" class="role-badge role-innocent">بريء</div>
+      <div id="status-line">الصحة: 100 | الأدلة: 0/5</div>
+      <div id="net-line" style="font-size:11px; color:#94a3b8;">الوضع: فردي مع روبوتات</div>
+    </div>
+    <div class="hud-card" style="text-align:left;">
+      <div id="timer-line" style="font-weight:800; font-size:15px;">الوقت: 02:30</div>
+      <div id="alive-line" style="font-size:12px; color:#cbd5e1;">الأحياء: --</div>
+      <button id="btn-menu" style="pointer-events:auto; margin-top:6px; padding:4px 10px; border-radius:8px; border:1px solid rgba(255,255,255,0.25); background:rgba(255,255,255,0.1); color:#fff; font-size:11px; cursor:pointer;">القائمة</button>
+    </div>
+  </div>
+  <div id="crosshair"></div>
+  <div id="banner"></div>
+</div>
+
+<!-- تحكم المشي والقفز على اليسار -->
+<div id="left-controls">
+  <div id="joy-base">
+    <div id="joy-knob"></div>
+  </div>
+  <button id="btn-jump" type="button">قفز</button>
+</div>
+
+<!-- القدرات والأكشن على اليمين -->
+<div id="right-controls">
+  <div class="action-row" id="monster-abilities" style="display:none;">
+    <button id="btn-disguise" class="ctrl-btn" type="button">تنكّر</button>
+    <button id="btn-morph" class="ctrl-btn" type="button">تحوّل</button>
+    <button id="btn-dash" class="ctrl-btn" type="button">اندفاع</button>
+    <button id="btn-pulse" class="ctrl-btn" type="button">نبضة</button>
+  </div>
+  <div class="action-row">
+    <button id="btn-interact" class="ctrl-btn" type="button">التقاط</button>
+    <button id="btn-reload" class="ctrl-btn" type="button" style="display:none;">تلقيم</button>
+    <button id="btn-primary" class="ctrl-btn primary-fire" type="button">هجوم</button>
+  </div>
+</div>
+
+<!-- شاشة البداية -->
+<div id="overlay">
+  <div class="menu-box">
+    <h1>صائد الوحش — MM2 ثلاثية الأبعاد</h1>
+    <p class="sub">منظور أول 3D في ساحة مغطاة بالكامل مع شخصيات بشرية واقعية، وحش متنكر بقدرات، شريف يسقط سلاحه عند موته، وروبوتات أو أونلاين.</p>
+
+    <div class="field-group">
+      <label>نوع اللعب</label>
+      <div class="seg-row" id="mode-group">
+        <button type="button" class="seg-btn active" data-val="solo">فردي + روبوتات</button>
+        <button type="button" class="seg-btn" data-val="online">أونلاين (WebSocket)</button>
+        <button type="button" class="seg-btn" data-val="bots-only">جولة تدريب</button>
+      </div>
+    </div>
+
+    <div class="field-group">
+      <label>الدور المفضل</label>
+      <div class="seg-row" id="role-group">
+        <button type="button" class="seg-btn active" data-val="random">عشوائي</button>
+        <button type="button" class="seg-btn" data-val="sheriff">شريف</button>
+        <button type="button" class="seg-btn" data-val="monster">وحش</button>
+      </div>
+    </div>
+
+    <div class="field-group" id="room-group" style="display:none;">
+      <label>رمز الغرفة (الخادم: wss://boild-1.onrender.com)</label>
+      <input type="text" id="room-input" value="arena-1" placeholder="مثال: room-101" />
+    </div>
+
+    <button id="start-btn" class="start-btn" type="button">ابدأ الجولة الآن</button>
+
+    <div class="help-note">
+      <strong>التحكم:</strong> عصا المشي والقفز في <strong>اليسار</strong> (أو WASD + Space)، والقدرات والهجوم في <strong>اليمين</strong> (أو كليك/F/E/Q/R/Shift). السحب في الشاشة يحرّك الكاميرا في المنظور الأول.
+    </div>
+  </div>
+</div>
+
+<!-- نافذة نهاية الجولة -->
+<div id="round-end-modal">
+  <div class="end-card">
+    <h2 id="end-title">انتهت الجولة</h2>
+    <p id="end-desc">النتيجة</p>
+    <button id="rematch-btn" class="start-btn" type="button">جولة جديدة</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  const WS_URL = "wss://boild-1.onrender.com";
+
+  // إعدادات الساحة الكبيرة المغطاة بالكامل
+  const WORLD = {
+    halfSize: 42,      // 84m x 84m ساحة واسعة مغطاة
+    wallHeight: 7.5,
+    playerEye: 1.68,
+    playerRadius: 0.55,
+    gravity: 24,
+    jumpSpeed: 9.2,
+    roundDuration: 150
+  };
+
+  // عناصر الواجهة
+  const canvas = document.getElementById("game-canvas");
+  const ctx = canvas.getContext("2d");
+  const hud = document.getElementById("hud");
+  const overlay = document.getElementById("overlay");
+  const leftControls = document.getElementById("left-controls");
+  const rightControls = document.getElementById("right-controls");
+  const joyBase = document.getElementById("joy-base");
+  const joyKnob = document.getElementById("joy-knob");
+  const btnJump = document.getElementById("btn-jump");
+  const btnPrimary = document.getElementById("btn-primary");
+  const btnReload = document.getElementById("btn-reload");
+  const btnInteract = document.getElementById("btn-interact");
+  const monsterAbilitiesBar = document.getElementById("monster-abilities");
+  const btnDisguise = document.getElementById("btn-disguise");
+  const btnMorph = document.getElementById("btn-morph");
+  const btnDash = document.getElementById("btn-dash");
+  const btnPulse = document.getElementById("btn-pulse");
+  const banner = document.getElementById("banner");
+  const roundEndModal = document.getElementById("round-end-modal");
+
+  // حالة القائمة
+  let selectedMode = "solo";
+  let selectedRolePref = "random";
+
+  document.querySelectorAll("#mode-group .seg-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#mode-group .seg-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      selectedMode = btn.dataset.val;
+      document.getElementById("room-group").style.display = selectedMode === "online" ? "block" : "none";
+    });
+  });
+
+  document.querySelectorAll("#role-group .seg-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#role-group .seg-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      selectedRolePref = btn.dataset.val;
+    });
+  });
+
+  // حجم الكانفاس
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.floor(window.innerWidth * dpr);
+    canvas.height = Math.floor(window.innerHeight * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener("resize", resize);
+  resize();
+
+  // لافتة تنبيه سريعة
+  let bannerTimer = null;
+  function showBanner(text, ms = 2200) {
+    banner.textContent = text;
+    banner.classList.add("show");
+    clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(() => banner.classList.remove("show"), ms);
+  }
+
+  // هندسة الساحة المغطاة بالكامل (جدران خارجية + أعمدة وغرف وقواطع + سقف)
+  const obstacles = [
+    // قاعة مركزية وأعمدة
+    { x: -12, z: -12, w: 3.2, d: 3.2, h: 6.5, color: "#273244" },
+    { x:  12, z: -12, w: 3.2, d: 3.2, h: 6.5, color: "#273244" },
+    { x: -12, z:  12, w: 3.2, d: 3.2, h: 6.5, color: "#273244" },
+    { x:  12, z:  12, w: 3.2, d: 3.2, h: 6.5, color: "#273244" },
+
+    // جدران مقسمة لممرات وتغطية للاختباء والمطاردة
+    { x: -24, z: 0, w: 2.2, d: 16, h: 5.5, color: "#1e293b" },
+    { x:  24, z: 0, w: 2.2, d: 16, h: 5.5, color: "#1e293b" },
+    { x: 0, z: -24, w: 16, d: 2.2, h: 5.5, color: "#1e293b" },
+    { x: 0, z:  24, w: 16, d: 2.2, h: 5.5, color: "#1e293b" },
+
+    // صناديق وحواجز منخفضة ومتوسطة للتغطية
+    { x: -6, z: 0, w: 3.4, d: 1.6, h: 2.2, color: "#334155" },
+    { x:  6, z: 0, w: 3.4, d: 1.6, h: 2.2, color: "#334155" },
+    { x: 0, z: -7, w: 1.6, d: 3.4, h: 2.2, color: "#334155" },
+    { x: 0, z:  7, w: 1.6, d: 3.4, h: 2.2, color: "#334155" },
+
+    // أركان مغطاة
+    { x: -28, z: -28, w: 8, d: 2.0, h: 5.0, color: "#1f2937" },
+    { x:  28, z: -28, w: 2.0, d: 8, h: 5.0, color: "#1f2937" },
+    { x: -28, z:  28, w: 2.0, d: 8, h: 5.0, color: "#1f2937" },
+    { x:  28, z:  28, w: 8, d: 2.0, h: 5.0, color: "#1f2937" }
+  ];
+
+  // حالة اللعبة واللاعبين
+  let gameActive = false;
+  let roundTime = WORLD.roundDuration;
+  let ws = null;
+  let wsConnected = false;
+
+  const player = {
+    id: "local",
+    name: "أنت",
+    role: "innocent", // sheriff | monster | innocent
+    hp: 100,
+    alive: true,
+    x: 0, y: 0, z: 18,
+    vx: 0, vy: 0, vz: 0,
+    yaw: Math.PI,
+    pitch: 0,
+    onGround: true,
+    ammo: 6,
+    maxAmmo: 6,
+    reloading: false,
+    reloadTimer: 0,
+    fireCooldown: 0,
+    evidence: 0,
+    // قدرات الوحش
+    monsterForm: true,   // true = هيئة وحش، false = متنكر كبشري
+    disguised: false,
+    dashTimer: 0,
+    dashCooldown: 0,
+    pulseCooldown: 0,
+    slashCooldown: 0,
+    morphCooldown: 0
+  };
+
+  let entities = [];       // الروبوتات / اللاعبون الآخرون (شخصيات بشرية واقعية أو هيئة وحش)
+  let droppedGuns = [];    // مسدسات الشريف الساقطة عند موته
+  let clues = [];          // أدلة لجمعها
+  let particles = [];      // مؤثرات طلقات / نبضات / دماء
+  let muzzleFlash = 0;
+  let gunRecoil = 0;
+
+  // إشعارات ويب سوكيت (إذا كان السيرفر متاحاً)
+  function connectWebSocket(room) {
+    disconnectWebSocket();
+    try {
+      ws = new WebSocket(WS_URL);
+      ws.onopen = () => {
+        wsConnected = true;
+        document.getElementById("net-line").textContent = `أونلاين متصل: ${room}`;
+        ws.send(JSON.stringify({ type: "join", room, name: player.name, role: player.role }));
+      };
+      ws.onmessage = (ev) => {
+        try {
+          const data = JSON.parse(ev.data);
+          if (data.type === "state" && Array.isArray(data.peers)) {
+            syncRemotePeers(data.peers);
+          }
+        } catch (_) {}
+      };
+      ws.onclose = () => {
+        wsConnected = false;
+        if (gameActive) {
+          document.getElementById("net-line").textContent = "تعذر الاتصال بالسيرفر — تم تفعيل الروبوتات";
+        }
+      };
+      ws.onerror = () => {
+        wsConnected = false;
+      };
+    } catch (_) {
+      wsConnected = false;
+    }
+  }
+
+  function disconnectWebSocket() {
+    if (ws) {
+      try { ws.close(); } catch (_) {}
+      ws = null;
+    }
+    wsConnected = false;
+  }
+
+  function sendPlayerState() {
+    if (ws && wsConnected && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({
+        type: "move",
+        id: player.id,
+        x: player.x, y: player.y, z: player.z,
+        yaw: player.yaw, role: player.role,
+        alive: player.alive, monsterForm: player.monsterForm
+      }));
+    }
+  }
+
+  function syncRemotePeers(peers) {
+    const others = peers.filter(p => p.id !== player.id);
+    if (others.length === 0) return;
+    entities = others.map((p, idx) => ({
+      id: p.id,
+      name: p.name || `لاعب ${idx + 1}`,
+      role: p.role || "innocent",
+      hp: p.hp ?? 100,
+      alive: p.alive !== false,
+      x: p.x ?? 0, y: p.y ?? 0, z: p.z ?? -10,
+      yaw: p.yaw ?? 0,
+      monsterForm: Boolean(p.monsterForm),
+      shirtColor: ["#3b82f6", "#10b981", "#f59e0b", "#a855f7", "#ec4899"][idx % 5],
+      skinColor: ["#f1c27d", "#e0ac69", "#c68642", "#8d5524", "#ffdbac"][idx % 5],
+      pantsColor: "#1e293b",
+      aiTimer: 1 + Math.random(),
+      aiDirX: 0, aiDirZ: 0,
+      attackCd: 1.5,
+      remote: true
+    }));
+  }
+
+  // إنشاء شخصية بشرية مفصلة (أو وحش بشري مرعب عند التحول)
+  function createHumanEntity(id, name, role, x, z, idx) {
+    const shirts = ["#2563eb", "#059669", "#d97706", "#7c3aed", "#db2777", "#0891b2"];
+    const skins = ["#f1c27d", "#e0ac69", "#c68642", "#8d5524", "#ffdbac"];
+    const pants = ["#1e293b", "#27272a", "#172554", "#312e81"];
+    return {
+      id,
+      name,
+      role,
+      hp: 100,
+      alive: true,
+      x, y: 0, z,
+      vx: 0, vz: 0,
+      yaw: Math.random() * Math.PI * 2,
+      monsterForm: role === "monster",
+      shirtColor: shirts[idx % shirts.length],
+      skinColor: skins[idx % skins.length],
+      pantsColor: pants[idx % pants.length],
+      walkPhase: Math.random() * 10,
+      aiTimer: 0.4 + Math.random() * 1.2,
+      aiDirX: (Math.random() - 0.5) * 2,
+      aiDirZ: (Math.random() - 0.5) * 2,
+      attackCd: 1.2
+    };
+  }
+
+  function spawnClues() {
+    clues = [];
+    const positions = [
+      { x: -18, z: -18 },
+      { x:  18, z: -18 },
+      { x: -18, z:  18 },
+      { x:  18, z:  18 },
+      { x:   0, z:   0 }
+    ];
+    positions.forEach((p, i) => {
+      clues.push({ id: i + 1, x: p.x, z: p.z, collected: false });
+    });
+  }
+
+  function startRound() {
+    roundTime = WORLD.roundDuration;
+    droppedGuns = [];
+    particles = [];
+    spawnClues();
+
+    // تحديد الأدوار
+    const rolesPool = ["sheriff", "monster", "innocent", "innocent", "innocent"];
+    let myRole = selectedRolePref;
+    if (myRole === "random") {
+      myRole = rolesPool[Math.floor(Math.random() * rolesPool.length)];
+    }
+
+    player.role = myRole;
+    player.hp = 100;
+    player.alive = true;
+    player.x = 0;
+    player.y = 0;
+    player.z = 22;
+    player.vx = 0; player.vy = 0; player.vz = 0;
+    player.yaw = Math.PI;
+    player.pitch = 0;
+    player.onGround = true;
+    player.ammo = 6;
+    player.reloading = false;
+    player.reloadTimer = 0;
+    player.fireCooldown = 0;
+    player.evidence = 0;
+    player.monsterForm = (myRole === "monster");
+    player.disguised = false;
+    player.dashTimer = 0;
+    player.dashCooldown = 0;
+    player.pulseCooldown = 0;
+    player.slashCooldown = 0;
+    player.morphCooldown = 0;
+
+    // تجهيز الروبوتات / الخصوم
+    entities = [];
+    const botSpots = [
+      { x: -10, z: -16 },
+      { x:  10, z: -16 },
+      { x: -16, z:   4 },
+      { x:  16, z:   4 },
+      { x:   0, z: -20 }
+    ];
+
+    // توزيع الأدوار بين البوتات بحيث يوجد دائماً شريف ووحش وأبرياء
+    let needSheriff = myRole !== "sheriff";
+    let needMonster = myRole !== "monster";
+
+    botSpots.forEach((spot, i) => {
+      let r = "innocent";
+      if (needSheriff) {
+        r = "sheriff";
+        needSheriff = false;
+      } else if (needMonster) {
+        r = "monster";
+        needMonster = false;
+      }
+      entities.push(createHumanEntity(`bot_${i + 1}`, `شخص ${i + 1}`, r, spot.x, spot.z, i));
+    });
+
+    updateRoleUI();
+    overlay.style.display = "none";
+    roundEndModal.style.display = "none";
+    hud.style.display = "block";
+    leftControls.style.display = "block";
+    rightControls.style.display = "flex";
+    gameActive = true;
+
+    const roleArabic = myRole === "sheriff" ? "الشريف (معك مسدس)" : (myRole === "monster" ? "الوحش (يمكنك التحول والتنكر)" : "بريء (اجمع الأدلة وانجُ)");
+    showBanner(`بدأت الجولة! دورك: ${roleArabic}`, 2800);
+
+    if (selectedMode === "online") {
+      const room = document.getElementById("room-input").value.trim() || "arena-1";
+      connectWebSocket(room);
+    } else {
+      disconnectWebSocket();
+      document.getElementById("net-line").textContent = selectedMode === "bots-only" ? "وضع التدريب مع الروبوتات" : "لعب فردي مع روبوتات";
+    }
+  }
+
+  function updateRoleUI() {
+    const badge = document.getElementById("role-badge");
+    badge.classList.remove("role-sheriff", "role-monster", "role-innocent");
+
+    if (player.role === "sheriff") {
+      badge.textContent = "شريف";
+      badge.classList.add("role-sheriff");
+      monsterAbilitiesBar.style.display = "none";
+      btnReload.style.display = "flex";
+      btnPrimary.textContent = "إطلاق";
+      btnPrimary.classList.add("sheriff-fire");
+    } else if (player.role === "monster") {
+      badge.textContent = player.monsterForm ? "وحش (متحوّل)" : "وحش (متنكر كبشري)";
+      badge.classList.add("role-monster");
+      monsterAbilitiesBar.style.display = "flex";
+      btnReload.style.display = "none";
+      btnPrimary.textContent = "هجوم مخالب";
+      btnPrimary.classList.remove("sheriff-fire");
+    } else {
+      badge.textContent = "بريء";
+      badge.classList.add("role-innocent");
+      monsterAbilitiesBar.style.display = "none";
+      btnReload.style.display = "none";
+      btnPrimary.textContent = "فحص/تنبيه";
+      btnPrimary.classList.remove("sheriff-fire");
+    }
+  }
+
+  document.getElementById("start-btn").addEventListener("click", startRound);
+  document.getElementById("rematch-btn").addEventListener("click", startRound);
+  document.getElementById("btn-menu").addEventListener("click", () => {
+    gameActive = false;
+    disconnectWebSocket();
+    hud.style.display = "none";
+    leftControls.style.display = "none";
+    rightControls.style.display = "none";
+    overlay.style.display = "flex";
+  });
+
+  // المدخلات (كيبورد + عصا تحكم يسار + أزرار يمين + سحب كاميرا)
+  const keys = {};
+  window.addEventListener("keydown", (e) => {
+    keys[e.code] = true;
+    if (!gameActive || !player.alive) return;
+    if (e.code === "Space") triggerJump();
+    if (e.code === "KeyR" && player.role === "sheriff") triggerReload();
+    if (e.code === "KeyE" || e.code === "KeyF") triggerInteract();
+    if (e.code === "KeyQ" && player.role === "monster") triggerMorph();
+    if (e.code === "KeyT" && player.role === "monster") triggerDisguise();
+    if (e.code === "ShiftLeft" && player.role === "monster") triggerDash();
+    if (e.code === "KeyC" && player.role === "monster") triggerPulse();
+  });
+  window.addEventListener("keyup", (e) => { keys[e.code] = false; });
+
+  // عصا المشي اليسرى
+  let joyActive = false;
+  let joyTouchId = null;
+  let joyVec = { x: 0, y: 0 };
+
+  function updateJoystick(clientX, clientY) {
+    const rect = joyBase.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const maxR = rect.width * 0.42;
+    let dx = clientX - cx;
+    let dy = clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    if (dist > maxR) {
+      dx = (dx / dist) * maxR;
+      dy = (dy / dist) * maxR;
+    }
+    joyKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+    joyVec.x = dx / maxR;
+    joyVec.y = dy / maxR;
+  }
+
+  function resetJoystick() {
+    joyActive = false;
+    joyTouchId = null;
+    joyVec.x = 0;
+    joyVec.y = 0;
+    joyKnob.style.transform = "translate(-50%, -50%)";
+  }
+
+  joyBase.addEventListener("touchstart", (e) => {
+    e.preventDefault();
+    const t = e.changedTouches[0];
+    joyActive = true;
+    joyTouchId = t.identifier;
+    updateJoystick(t.clientX, t.clientY);
+  }, { passive: false });
+
+  window.addEventListener("touchmove", (e) => {
+    if (joyActive) {
+      for (const t of e.changedTouches) {
+        if (t.identifier === joyTouchId) {
+          updateJoystick(t.clientX, t.clientY);
+        }
+      }
+    }
+    for (const t of e.changedTouches) {
+      if (lookState.active && t.identifier === lookState.touchId) {
+        const dx = t.clientX - lookState.lastX;
+        const dy = t.clientY - lookState.lastY;
+        lookState.lastX = t.clientX;
+        lookState.lastY = t.clientY;
+        player.yaw -= dx * 0.0055;
+        player.pitch = Math.max(-1.1, Math.min(1.1, player.pitch - dy * 0.0045));
+      }
+    }
+  }, { passive: false });
+
+  window.addEventListener("touchend", (e) => {
+    for (const t of e.changedTouches) {
+      if (t.identifier === joyTouchId) resetJoystick();
+      if (lookState.active && t.identifier === lookState.touchId) lookState.active = false;
+    }
+  });
+
+  // سحب الكاميرا باللمس أو الماوس خارج أزرار التحكم
+  const lookState = { active: false, touchId: null, lastX: 0, lastY: 0 };
+
+  function isOnControlUI(target) {
+    return Boolean(target.closest("#left-controls") || target.closest("#right-controls") || target.closest(".hud-card"));
+  }
+
+  canvas.addEventListener("touchstart", (e) => {
+    if (!gameActive || isOnControlUI(e.target)) return;
+    const t = e.changedTouches[0];
+    lookState.active = true;
+    lookState.touchId = t.identifier;
+    lookState.lastX = t.clientX;
+    lookState.lastY = t.clientY;
+  }, { passive: false });
+
+  let mouseDragging = false;
+  let lastMouseX = 0, lastMouseY = 0;
+  canvas.addEventListener("mousedown", (e) => {
+    if (!gameActive || isOnControlUI(e.target)) return;
+    if (e.button === 0 && document.pointerLockElement !== canvas) {
+      mouseDragging = true;
+      lastMouseX = e.clientX;
+      lastMouseY = e.clientY;
+    }
+  });
+  window.addEventListener("mousemove", (e) => {
+    if (!gameActive) return;
+    if (document.pointerLockElement === canvas) {
+      player.yaw -= e.movementX * 0.0032;
+      player.pitch = Math.max(-1.1, Math.min(1.1, player.pitch - e.movementY * 0.0028));
+    } else if (mouseDragging) {
+      const dx = e.clientX - lastMouseX;
+      const dy = e.clientY - lastMouseY;
+      lastMouseX = e.clientX;
+      lastMouseY = e.clientY;
+      player.yaw -= dx * 0.005;
+      player.pitch = Math.max(-1.1, Math.min(1.1, player.pitch - dy * 0.004));
+    }
+  });
+  window.addEventListener("mouseup", () => { mouseDragging = false; });
+
+  // أزرار التحكم والقدرات
+  function triggerJump() {
+    if (player.onGround) {
+      player.vy = WORLD.jumpSpeed;
+      player.onGround = false;
+    }
+  }
+  btnJump.addEventListener("click", triggerJump);
+
+  function triggerReload() {
+    if (player.role !== "sheriff" || player.reloading || player.ammo === player.maxAmmo) return;
+    player.reloading = true;
+    player.reloadTimer = 1.25;
+    showBanner("جاري تلقيم المسدس...", 1100);
+  }
+  btnReload.addEventListener("click", triggerReload);
+
+  function triggerInteract() {
+    if (!player.alive) return;
+    // التقاط مسدس الشريف الساقط
+    for (let i = droppedGuns.length - 1; i >= 0; i--) {
+      const g = droppedGuns[i];
+      const d = Math.hypot(player.x - g.x, player.z - g.z);
+      if (d < 3.2) {
+        droppedGuns.splice(i, 1);
+        if (player.role !== "monster") {
+          player.role = "sheriff";
+          player.ammo = 6;
+          player.reloading = false;
+          updateRoleUI();
+          showBanner("التقطت مسدس الشريف! أصبحت الشريف الآن", 2400);
+        } else {
+          showBanner("أخذت مسدس الشريف لإبعاده عن الأبرياء!", 2000);
+        }
+        return;
+      }
+    }
+
+    // جمع الأدلة القريبة
+    for (const c of clues) {
+      if (!c.collected && Math.hypot(player.x - c.x, player.z - c.z) < 3.0) {
+        c.collected = true;
+        player.evidence++;
+        showBanner(`تم جمع دليل (${player.evidence}/5)`, 1500);
+        return;
+      }
+    }
+    showBanner("لا يوجد سلاح أو دليل قريب", 1000);
+  }
+  btnInteract.addEventListener("click", triggerInteract);
+
+  // هجوم الشريف أو الوحش أو البريء
+  function triggerPrimaryAction() {
+    if (!gameActive || !player.alive) return;
+
+    if (player.role === "sheriff") {
+      if (player.reloading) {
+        showBanner("المسدس يتلقم الآن!", 900);
+        return;
+      }
+      if (player.fireCooldown > 0) return;
+      if (player.ammo <= 0) {
+        triggerReload();
+        return;
+      }
+      player.ammo--;
+      player.fireCooldown = 0.42;
+      muzzleFlash = 0.09;
+      gunRecoil = 1.0;
+
+      // فحص التصويب نحو الكيانات
+      const fx = -Math.sin(player.yaw);
+      const fz = -Math.cos(player.yaw);
+      let hitEntity = null;
+      let bestScore = 0.88; // دقة التصويب
+
+      for (const ent of entities) {
+        if (!ent.alive) continue;
+        const dx = ent.x - player.x;
+        const dz = ent.z - player.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist > 45 || dist < 0.3) continue;
+        const dirX = dx / dist;
+        const dirZ = dz / dist;
+        const dot = dirX * fx + dirZ * fz;
+        if (dot > bestScore && !lineBlockedByWall(player.x, player.z, ent.x, ent.z)) {
+          bestScore = dot;
+          hitEntity = ent;
+        }
+      }
+
+      spawnTracer(player.x, player.z, fx, fz);
+
+      if (hitEntity) {
+        if (hitEntity.role === "monster") {
+          hitEntity.hp = 0;
+          hitEntity.alive = false;
+          spawnBurst(hitEntity.x, hitEntity.z, "#ef4444", 18);
+          showBanner("أصبت الوحش وقضيت عليه!", 2400);
+        } else {
+          // عقوبة إطلاق النار على بريء
+          hitEntity.hp = 0;
+          hitEntity.alive = false;
+          player.hp = Math.max(0, player.hp - 45);
+          spawnBurst(hitEntity.x, hitEntity.z, "#f59e0b", 14);
+          showBanner("تحذير! أطلقت على بريء — نقصت صحتك كعقوبة!", 2500);
+          if (player.hp <= 0) {
+            killPlayer();
+          }
+        }
+      }
+      if (player.ammo === 0) triggerReload();
+    } else if (player.role === "monster") {
+      if (player.slashCooldown > 0) return;
+      player.slashCooldown = 0.75;
+      player.monsterForm = true;
+      updateRoleUI();
+      gunRecoil = 1.0;
+
+      const fx = -Math.sin(player.yaw);
+      const fz = -Math.cos(player.yaw);
+      let hitAny = false;
+
+      for (const ent of entities) {
+        if (!ent.alive) continue;
+        const dx = ent.x - player.x;
+        const dz = ent.z - player.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 3.6) {
+          const dot = dist > 0.01 ? ((dx / dist) * fx + (dz / dist) * fz) : 1;
+          if (dot > 0.25) {
+            ent.hp -= 100;
+            if (ent.hp <= 0) {
+              ent.alive = false;
+              spawnBurst(ent.x, ent.z, "#dc2626", 16);
+              if (ent.role === "sheriff") {
+                dropSheriffGun(ent.x, ent.z);
+                showBanner("قضيت على الشريف وسقط مسدسه على الأرض!", 2600);
+              } else {
+                showBanner(`تم القضاء على ${ent.name}`, 1600);
+              }
+            }
+            hitAny = true;
+          }
+        }
+      }
+      if (!hitAny) showBanner("ضربة مخالب", 700);
+    } else {
+      showBanner("أنت بريء — اهرب من الوحش واجمع الأدلة", 1400);
+    }
+  }
+  btnPrimary.addEventListener("click", triggerPrimaryAction);
+
+  // قدرات الوحش
+  function triggerMorph() {
+    if (player.role !== "monster" || player.morphCooldown > 0) return;
+    player.monsterForm = !player.monsterForm;
+    if (player.monsterForm) player.disguised = false;
+    player.morphCooldown = 2.0;
+    updateRoleUI();
+    showBanner(player.monsterForm ? "تحولت إلى هيئة الوحش!" : "تخفيت في هيئة إنسان عادي!", 1800);
+  }
+  btnMorph.addEventListener("click", triggerMorph);
+
+  function triggerDisguise() {
+    if (player.role !== "monster" || player.morphCooldown > 0) return;
+    player.monsterForm = false;
+    player.disguised = true;
+    player.morphCooldown = 2.0;
+    updateRoleUI();
+    showBanner("تخفيت كشخص عادي — الشريف لن يميزك بسهولة", 2000);
+  }
+  btnDisguise.addEventListener("click", triggerDisguise);
+
+  function triggerDash() {
+    if (player.role !== "monster" || player.dashCooldown > 0) return;
+    player.dashTimer = 0.45;
+    player.dashCooldown = 4.5;
+    player.monsterForm = true;
+    updateRoleUI();
+    showBanner("اندفاع الظل!", 1200);
+  }
+  btnDash.addEventListener("click", triggerDash);
+
+  function triggerPulse() {
+    if (player.role !== "monster" || player.pulseCooldown > 0) return;
+    player.pulseCooldown = 6.0;
+    spawnBurst(player.x, player.z, "#a855f7", 24);
+    showBanner("نبضة تشويه! إبطاء القريبين حولك", 1800);
+    for (const ent of entities) {
+      if (ent.alive && Math.hypot(ent.x - player.x, ent.z - player.z) < 12) {
+        ent.slowTimer = 3.0;
+      }
+    }
+  }
+  btnPulse.addEventListener("click", triggerPulse);
+
+  // إسقاط سلاح الشريف عند موته
+  function dropSheriffGun(x, z) {
+    droppedGuns.push({ x, z, bob: 0 });
+  }
+
+  function killPlayer() {
+    if (!player.alive) return;
+    player.alive = false;
+    player.hp = 0;
+    if (player.role === "sheriff") {
+      dropSheriffGun(player.x, player.z);
+      showBanner("سقط الشريف وسقط مسدسه في الساحة!", 2600);
+    } else {
+      showBanner("لقد سقطت في هذه الجولة!", 2400);
+    }
+  }
+
+  // التصادم مع الحدود والعوائق
+  function collidesCircle(x, z, r) {
+    const limit = WORLD.halfSize - r;
+    if (x < -limit || x > limit || z < -limit || z > limit) return true;
+    for (const ob of obstacles) {
+      const hx = ob.w / 2 + r;
+      const hz = ob.d / 2 + r;
+      if (Math.abs(x - ob.x) < hx && Math.abs(z - ob.z) < hz) return true;
+    }
+    return false;
+  }
+
+  function lineBlockedByWall(x1, z1, x2, z2) {
+    const steps = 16;
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      const px = x1 + (x2 - x1) * t;
+      const pz = z1 + (z2 - z1) * t;
+      if (collidesCircle(px, pz, 0.25)) return true;
+    }
+    return false;
+  }
+
+  function spawnTracer(sx, sz, fx, fz) {
+    for (let i = 1; i <= 12; i++) {
+      particles.push({
+        x: sx + fx * i * 1.4,
+        y: 1.5,
+        z: sz + fz * i * 1.4,
+        vx: 0, vy: 0, vz: 0,
+        life: 0.14,
+        color: "#fde047",
+        size: 4
+      });
+    }
+  }
+
+  function spawnBurst(x, z, color, count) {
+    for (let i = 0; i < count; i++) {
+      const ang = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+      const spd = 2 + Math.random() * 5;
+      particles.push({
+        x, y: 1.2 + Math.random() * 0.8, z,
+        vx: Math.cos(ang) * spd,
+        vy: 1 + Math.random() * 3.5,
+        vz: Math.sin(ang) * spd,
+        life: 0.55 + Math.random() * 0.25,
+        color,
+        size: 5
+      });
+    }
+  }
+
+  // تحديث منطق اللعبة والروبوتات
+  function updateGame(dt) {
+    if (!gameActive) return;
+
+    roundTime = Math.max(0, roundTime - dt);
+
+    if (muzzleFlash > 0) muzzleFlash = Math.max(0, muzzleFlash - dt);
+    if (gunRecoil > 0) gunRecoil = Math.max(0, gunRecoil - dt * 5.5);
+    if (player.fireCooldown > 0) player.fireCooldown = Math.max(0, player.fireCooldown - dt);
+    if (player.dashTimer > 0) player.dashTimer = Math.max(0, player.dashTimer - dt);
+    if (player.dashCooldown > 0) player.dashCooldown = Math.max(0, player.dashCooldown - dt);
+    if (player.pulseCooldown > 0) player.pulseCooldown = Math.max(0, player.pulseCooldown - dt);
+    if (player.slashCooldown > 0) player.slashCooldown = Math.max(0, player.slashCooldown - dt);
+    if (player.morphCooldown > 0) player.morphCooldown = Math.max(0, player.morphCooldown - dt);
+
+    if (player.reloading) {
+      player.reloadTimer -= dt;
+      if (player.reloadTimer <= 0) {
+        player.reloading = false;
+        player.ammo = player.maxAmmo;
+        showBanner("اكتمل التلقيم", 1000);
+      }
+    }
+
+    // تحديث عدادات القدرات على الأزرار
+    setCooldownBadge(btnDash, player.dashCooldown);
+    setCooldownBadge(btnPulse, player.pulseCooldown);
+    setCooldownBadge(btnMorph, player.morphCooldown);
+    setCooldownBadge(btnDisguise, player.morphCooldown);
+
+    // حركة اللاعب في المنظور الأول
+    if (player.alive) {
+      let forward = -joyVec.y;
+      let strafe = joyVec.x;
+      if (keys["KeyW"] || keys["ArrowUp"]) forward += 1;
+      if (keys["KeyS"] || keys["ArrowDown"]) forward -= 1;
+      if (keys["KeyD"] || keys["ArrowRight"]) strafe += 1;
+      if (keys["KeyA"] || keys["ArrowLeft"]) strafe -= 1;
+
+      const mag = Math.hypot(forward, strafe);
+      if (mag > 1) { forward /= mag; strafe /= mag; }
+
+      const speed = player.dashTimer > 0 ? 15.5 : (player.role === "monster" && player.monsterForm ? 8.2 : 6.8);
+      const sinY = Math.sin(player.yaw);
+      const cosY = Math.cos(player.yaw);
+
+      // اتجاه الحركة الأفقية
+      const moveX = (-sinY * forward + cosY * strafe) * speed;
+      const moveZ = (-cosY * forward - sinY * strafe) * speed;
+
+      const nextX = player.x + moveX * dt;
+      if (!collidesCircle(nextX, player.z, WORLD.playerRadius)) player.x = nextX;
+
+      const nextZ = player.z + moveZ * dt;
+      if (!collidesCircle(player.x, nextZ, WORLD.playerRadius)) player.z = nextZ;
+
+      // الجاذبية والقفز
+      player.vy -= WORLD.gravity * dt;
+      player.y += player.vy * dt;
+      if (player.y <= 0) {
+        player.y = 0;
+        player.vy = 0;
+        player.onGround = true;
+      }
+
+      // التقاط تلقائي للأدلة عند الاقتراب الشديد
+      for (const c of clues) {
+        if (!c.collected && Math.hypot(player.x - c.x, player.z - c.z) < 1.5) {
+          c.collected = true;
+          player.evidence++;
+          showBanner(`جمعت دليلاً (${player.evidence}/5)`, 1400);
+        }
+      }
+    }
+
+    // تحديث الروبوتات / الخصوم
+    for (const ent of entities) {
+      if (!ent.alive) continue;
+      if (ent.remote) continue;
+
+      if (ent.slowTimer > 0) ent.slowTimer = Math.max(0, ent.slowTimer - dt);
+      const botSpeed = ent.slowTimer > 0 ? 2.1 : (ent.role === "monster" ? 5.2 : 4.2);
+
+      ent.aiTimer -= dt;
+      if (ent.aiTimer <= 0) {
+        ent.aiTimer = 0.7 + Math.random() * 1.4;
+        if (ent.role === "monster") {
+          // الوحش يطارد أقرب هدف حي (اللاعب أو بريء/شريف)
+          let targetX = player.alive ? player.x : 0;
+          let targetZ = player.alive ? player.z : 0;
+          let minD = player.alive ? Math.hypot(player.x - ent.x, player.z - ent.z) : 999;
+
+          for (const other of entities) {
+            if (other.id !== ent.id && other.alive && other.role !== "monster") {
+              const d = Math.hypot(other.x - ent.x, other.z - ent.z);
+              if (d < minD) {
+                minD = d;
+                targetX = other.x;
+                targetZ = other.z;
+              }
+            }
+          }
+          const ang = Math.atan2(targetX - ent.x, targetZ - ent.z);
+          ent.aiDirX = Math.sin(ang);
+          ent.aiDirZ = Math.cos(ang);
+          ent.yaw = Math.atan2(-ent.aiDirX, -ent.aiDirZ);
+          ent.monsterForm = minD < 11;
+        } else {
+          // الشريف والأبرياء يتحركون ويستكشفون
+          const ang = Math.random() * Math.PI * 2;
+          ent.aiDirX = Math.sin(ang);
+          ent.aiDirZ = Math.cos(ang);
+          ent.yaw = Math.atan2(-ent.aiDirX, -ent.aiDirZ);
+        }
+      }
+
+      const nx = ent.x + ent.aiDirX * botSpeed * dt;
+      const nz = ent.z + ent.aiDirZ * botSpeed * dt;
+      if (!collidesCircle(nx, ent.z, 0.55)) ent.x = nx; else ent.aiDirX *= -1;
+      if (!collidesCircle(ent.x, nz, 0.55)) ent.z = nz; else ent.aiDirZ *= -1;
+      ent.walkPhase += dt * botSpeed * 1.8;
+
+      // هجوم البوت الوحش إذا اقترب من اللاعب أو بريء
+      ent.attackCd = Math.max(0, ent.attackCd - dt);
+      if (ent.role === "monster" && ent.attackCd <= 0) {
+        if (player.alive && Math.hypot(player.x - ent.x, player.z - ent.z) < 2.2) {
+          ent.attackCd = 1.6;
+          killPlayer();
+        } else {
+          for (const other of entities) {
+            if (other.id !== ent.id && other.alive && other.role !== "monster") {
+              if (Math.hypot(other.x - ent.x, other.z - ent.z) < 2.1) {
+                ent.attackCd = 1.6;
+                other.alive = false;
+                spawnBurst(other.x, other.z, "#dc2626", 14);
+                if (other.role === "sheriff") {
+                  dropSheriffGun(other.x, other.z);
+                  showBanner("سقط الشريف وسقط مسدسه على الأرض!", 2400);
+                }
+                break;
+              }
+            }
+          }
+        }
+      }
+
+      // إطلاق الشريف البوت إذا رأى الوحش بوضوح
+      if (ent.role === "sheriff" && ent.attackCd <= 0) {
+        if (player.alive && player.role === "monster" && player.monsterForm) {
+          const d = Math.hypot(player.x - ent.x, player.z - ent.z);
+          if (d < 16 && !lineBlockedByWall(ent.x, ent.z, player.x, player.z)) {
+            ent.attackCd = 2.2;
+            killPlayer();
+          }
+        }
+      }
+    }
+
+    // تحديث الجسيمات
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.z += p.vz * dt;
+      p.life -= dt;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+
+    for (const g of droppedGuns) {
+      g.bob += dt * 3;
+    }
+
+    sendPlayerState();
+    updateHUD();
+    checkRoundEnd();
+  }
+
+  function setCooldownBadge(btn, cd) {
+    if (cd > 0.1) {
+      btn.classList.add("cooldown-active");
+      btn.setAttribute("data-cd", cd.toFixed(1) + "s");
+    } else {
+      btn.classList.remove("cooldown-active");
+      btn.removeAttribute("data-cd");
+    }
+  }
+
+  function updateHUD() {
+    const aliveBots = entities.filter(e => e.alive).length + (player.alive ? 1 : 0);
+    const mins = Math.floor(roundTime / 60);
+    const secs = Math.floor(roundTime % 60);
+    document.getElementById("timer-line").textContent =
+      `الوقت: ${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+    document.getElementById("alive-line").textContent = `الأحياء: ${aliveBots}`;
+
+    let info = `الصحة: ${Math.max(0, Math.round(player.hp))} | الأدلة: ${player.evidence}/5`;
+    if (player.role === "sheriff") {
+      info += ` | الذخيرة: ${player.reloading ? "تلقيم..." : player.ammo + "/" + player.maxAmmo}`;
+    } else if (player.role === "monster") {
+      info += ` | الهيئة: ${player.monsterForm ? "وحش" : "إنسان متخفٍ"}`;
+    }
+    document.getElementById("status-line").textContent = info;
+  }
+
+  function checkRoundEnd() {
+    const monsterAlive = (player.role === "monster" && player.alive) ||
+      entities.some(e => e.alive && e.role === "monster");
+    const survivorsAlive = ((player.role !== "monster" && player.alive) ? 1 : 0) +
+      entities.filter(e => e.alive && e.role !== "monster").length;
+
+    if (!monsterAlive) {
+      endRound("فوز الشريف والأبرياء!", "تم القضاء على الوحش بنجاح.");
+    } else if (survivorsAlive === 0) {
+      endRound("فوز الوحش!", "سيطر الوحش على الساحة.");
+    } else if (player.evidence >= 5) {
+      endRound("فوز الأبرياء!", "تم جمع جميع الأدلة الخمسة وكشف مخرج النجاة.");
+    } else if (roundTime <= 0) {
+      endRound("انتهى الوقت — نجاة الأبرياء!", "صمد الأبرياء حتى نهاية الوقت.");
+    }
+  }
+
+  function endRound(title, desc) {
+    if (!gameActive) return;
+    gameActive = false;
+    disconnectWebSocket();
+    document.getElementById("end-title").textContent = title;
+    document.getElementById("end-desc").textContent = desc;
+    roundEndModal.style.display = "flex";
+  }
+
+  // محرك رسم ثلاثي الأبعاد منظور أول (3D Projection + Z-Buffer للأسطح)
+  function render3D() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const fov = Math.min(w, h) * 0.85;
+    const horizon = h * 0.5 + player.pitch * fov * 0.65;
+
+    // سقف مغطى بالكامل
+    const ceilGrad = ctx.createLinearGradient(0, 0, 0, horizon);
+    ceilGrad.addColorStop(0, "#05070b");
+    ceilGrad.addColorStop(1, "#131b2b");
+    ctx.fillStyle = ceilGrad;
+    ctx.fillRect(0, 0, w, Math.max(0, horizon));
+
+    // أرضية مغطاة بالكامل
+    const floorGrad = ctx.createLinearGradient(0, horizon, 0, h);
+    floorGrad.addColorStop(0, "#151d2c");
+    floorGrad.addColorStop(1, "#080b10");
+    ctx.fillStyle = floorGrad;
+    ctx.fillRect(0, Math.max(0, horizon), w, h - Math.max(0, horizon));
+
+    const camX = player.x;
+    const camY = player.y + WORLD.playerEye;
+    const camZ = player.z;
+    const cosY = Math.cos(-player.yaw);
+    const sinY = Math.sin(-player.yaw);
+
+    function worldToCam(wx, wy, wz) {
+      const dx = wx - camX;
+      const dz = wz - camZ;
+      const rx = dx * cosY - dz * sinY;
+      const rz = dx * sinY + dz * cosY;
+      const ry = wy - camY;
+      return { x: rx, y: ry, z: -rz }; // z موجب للأمام
+    }
+
+    function project(cx, cy, cz) {
+      if (cz <= 0.12) return null;
+      return {
+        sx: w * 0.5 + (cx / cz) * fov,
+        sy: horizon - (cy / cz) * fov,
+        scale: fov / cz
+      };
+    }
+
+    // رسم خطوط شبكة الأرضية والسقف لإعطاء عمق 3D واضح في الساحة الكبيرة
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.11)";
+    ctx.lineWidth = 1;
+    for (let g = -WORLD.halfSize; g <= WORLD.halfSize; g += 6) {
+      const p1 = project(...Object.values(worldToCam(g, 0, -WORLD.halfSize)));
+      const p2 = project(...Object.values(worldToCam(g, 0, WORLD.halfSize)));
+      if (p1 && p2) {
+        ctx.beginPath(); ctx.moveTo(p1.sx, p1.sy); ctx.lineTo(p2.sx, p2.sy); ctx.stroke();
+      }
+      const p3 = project(...Object.values(worldToCam(-WORLD.halfSize, 0, g)));
+      const p4 = project(...Object.values(worldToCam(WORLD.halfSize, 0, g)));
+      if (p3 && p4) {
+        ctx.beginPath(); ctx.moveTo(p3.sx, p3.sy); ctx.lineTo(p4.sx, p4.sy); ctx.stroke();
+      }
+    }
+
+    // تجميع الأجسام للرسم من الأبعد للأقرب
+    const renderList = [];
+
+    // الجدران المحيطة المغطاة بالكامل
+    const HS = WORLD.halfSize;
+    const WH = WORLD.wallHeight;
+    const perimeterWalls = [
+      { x1: -HS, z1: -HS, x2:  HS, z2: -HS, h: WH, color: "#1e293b" },
+      { x1:  HS, z1: -HS, x2:  HS, z2:  HS, h: WH, color: "#1a2436" },
+      { x1:  HS, z1:  HS, x2: -HS, z2:  HS, h: WH, color: "#1e293b" },
+      { x1: -HS, z1:  HS, x2: -HS, z2: -HS, h: WH, color: "#1a2436" }
+    ];
+
+    // تحويل العوائق إلى جدران مستطيلة
+    for (const ob of obstacles) {
+      const x1 = ob.x - ob.w / 2, x2 = ob.x + ob.w / 2;
+      const z1 = ob.z - ob.d / 2, z2 = ob.z + ob.d / 2;
+      perimeterWalls.push(
+        { x1, z1, x2, z2: z1, h: ob.h, color: ob.color },
+        { x1: x2, z1, x2, z2, h: ob.h, color: ob.color },
+        { x1: x2, z1: z2, x2: x1, z2, h: ob.h, color: ob.color },
+        { x1, z1: z2, x2: x1, z2: z1, h: ob.h, color: ob.color }
+      );
+    }
+
+    for (const wall of perimeterWalls) {
+      const c1 = worldToCam(wall.x1, 0, wall.z1);
+      const c2 = worldToCam(wall.x2, 0, wall.z2);
+      const midZ = (c1.z + c2.z) * 0.5;
+      if (midZ > 0.2) {
+        renderList.push({ type: "wall", dist: midZ, wall });
+      }
+    }
+
+    // الأدلة لجمعها
+    for (const c of clues) {
+      if (c.collected) continue;
+      const camP = worldToCam(c.x, 0.7, c.z);
+      if (camP.z > 0.2) {
+        renderList.push({ type: "clue", dist: camP.z, clue: c, camP });
+      }
+    }
+
+    // مسدسات الشريف الساقطة
+    for (const g of droppedGuns) {
+      const camP = worldToCam(g.x, 0.55 + Math.sin(g.bob) * 0.12, g.z);
+      if (camP.z > 0.2) {
+        renderList.push({ type: "gun", dist: camP.z, gun: g, camP });
+      }
+    }
+
+    // الشخصيات البشرية والوحوش (بدون أشكال فاصوليا/كبسولة)
+    for (const ent of entities) {
+      if (!ent.alive) continue;
+      const camP = worldToCam(ent.x, 0, ent.z);
+      if (camP.z > 0.2) {
+        renderList.push({ type: "human", dist: camP.z, ent, camP });
+      }
+    }
+
+    // الجسيمات
+    for (const p of particles) {
+      const camP = worldToCam(p.x, p.y, p.z);
+      if (camP.z > 0.2) {
+        renderList.push({ type: "particle", dist: camP.z, p, camP });
+      }
+    }
+
+    renderList.sort((a, b) => b.dist - a.dist);
+
+    for (const item of renderList) {
+      if (item.type === "wall") {
+        drawWallQuad(item.wall, worldToCam, project);
+      } else if (item.type === "clue") {
+        const pr = project(item.camP.x, item.camP.y, item.camP.z);
+        if (pr) {
+          const r = Math.max(5, 16 * pr.scale * 0.06);
+          ctx.fillStyle = "#38bdf8";
+          ctx.beginPath();
+          ctx.arc(pr.sx, pr.sy, r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "#e0f2fe";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+      } else if (item.type === "gun") {
+        const pr = project(item.camP.x, item.camP.y, item.camP.z);
+        if (pr) {
+          const gw = Math.max(12, 34 * pr.scale * 0.06);
+          const gh = Math.max(7, 18 * pr.scale * 0.06);
+          ctx.fillStyle = "#3b82f6";
+          ctx.fillRect(pr.sx - gw * 0.5, pr.sy - gh * 0.5, gw, gh);
+          ctx.fillStyle = "#1e293b";
+          ctx.fillRect(pr.sx - gw * 0.2, pr.sy, gw * 0.35, gh * 0.8);
+        }
+      } else if (item.type === "human") {
+        drawRealisticHuman(item.ent, worldToCam, project);
+      } else if (item.type === "particle") {
+        const pr = project(item.camP.x, item.camP.y, item.camP.z);
+        if (pr) {
+          ctx.fillStyle = item.p.color;
+          ctx.beginPath();
+          ctx.arc(pr.sx, pr.sy, Math.max(2, item.p.size * pr.scale * 0.05), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    // رسم يد اللاعب وسلاحه/مخالبه في المنظور الأول
+    if (gameActive && player.alive) {
+      drawFirstPersonViewModel(w, h);
+    }
+  }
+
+  function drawWallQuad(wall, worldToCam, project) {
+    const b1 = worldToCam(wall.x1, 0, wall.z1);
+    const b2 = worldToCam(wall.x2, 0, wall.z2);
+    const t1 = worldToCam(wall.x1, wall.h, wall.z1);
+    const t2 = worldToCam(wall.x2, wall.h, wall.z2);
+
+    if (b1.z <= 0.1 && b2.z <= 0.1) return;
+    const p1 = project(b1.x, b1.y, Math.max(0.2, b1.z));
+    const p2 = project(b2.x, b2.y, Math.max(0.2, b2.z));
+    const p3 = project(t2.x, t2.y, Math.max(0.2, t2.z));
+    const p4 = project(t1.x, t1.y, Math.max(0.2, t1.z));
+    if (!p1 || !p2 || !p3 || !p4) return;
+
+    ctx.fillStyle = wall.color;
+    ctx.beginPath();
+    ctx.moveTo(p1.sx, p1.sy);
+    ctx.lineTo(p2.sx, p2.sy);
+    ctx.lineTo(p3.sx, p3.sy);
+    ctx.lineTo(p4.sx, p4.sy);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = "rgba(255,255,255,0.08)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+
+  // رسم إنسان واقعي مفصل (رأس + رقبة + كتفين وجذع + ذراعين + ساقين) أو هيئة وحش مخيف
+  function drawRealisticHuman(ent, worldToCam, project) {
+    const isMonsterLook = ent.role === "monster" && ent.monsterForm;
+    const foot = project(ent.x, 0, ent.z);
+    const head = project(ent.x, isMonsterLook ? 2.15 : 1.82, ent.z);
+    if (!foot || !head) return;
+
+    const totalH = Math.max(18, foot.sy - head.sy);
+    const cx = foot.sx;
+    const stride = Math.sin(ent.walkPhase) * totalH * 0.08;
+
+    const skin = isMonsterLook ? "#450a0a" : ent.skinColor;
+    const torsoColor = isMonsterLook ? "#7f1d1d" : ent.shirtColor;
+    const legColor = isMonsterLook ? "#1c1917" : ent.pantsColor;
+
+    // ساقان
+    const legW = totalH * 0.11;
+    const hipY = head.sy + totalH * 0.52;
+    ctx.fillStyle = legColor;
+    ctx.fillRect(cx - legW * 1.15, hipY, legW, totalH * 0.48 + stride * 0.5);
+    ctx.fillRect(cx + legW * 0.15, hipY, legW, totalH * 0.48 - stride * 0.5);
+
+    // جذع وأكتاف عريضة
+    const torsoW = totalH * 0.28;
+    const neckY = head.sy + totalH * 0.17;
+    ctx.fillStyle = torsoColor;
+    ctx.fillRect(cx - torsoW * 0.5, neckY, torsoW, totalH * 0.36);
+
+    // ذراعان
+    const armW = totalH * 0.09;
+    ctx.fillStyle = isMonsterLook ? "#991b1b" : skin;
+    ctx.fillRect(cx - torsoW * 0.5 - armW, neckY + 2, armW, totalH * 0.34 - stride * 0.4);
+    ctx.fillRect(cx + torsoW * 0.5, neckY + 2, armW, totalH * 0.34 + stride * 0.4);
+
+    // رقبة
+    ctx.fillStyle = skin;
+    ctx.fillRect(cx - totalH * 0.05, head.sy + totalH * 0.12, totalH * 0.1, totalH * 0.06);
+
+    // رأس وملامح وجه
+    const headR = totalH * 0.11;
+    const headCenterY = head.sy + headR;
+    ctx.fillStyle = skin;
+    ctx.beginPath();
+    ctx.arc(cx, headCenterY, headR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // شعر على أعلى الرأس
+    ctx.fillStyle = isMonsterLook ? "#18181b" : "#1f2937";
+    ctx.beginPath();
+    ctx.arc(cx, headCenterY - headR * 0.25, headR * 1.02, Math.PI, Math.PI * 2);
+    ctx.fill();
+
+    // عيون واضحة (متوهجة للوحش)
+    const eyeOffsetX = headR * 0.35;
+    const eyeY = headCenterY + headR * 0.05;
+    ctx.fillStyle = isMonsterLook ? "#ff2a2a" : "#0f172a";
+    ctx.beginPath();
+    ctx.arc(cx - eyeOffsetX, eyeY, Math.max(1.5, headR * 0.16), 0, Math.PI * 2);
+    ctx.arc(cx + eyeOffsetX, eyeY, Math.max(1.5, headR * 0.16), 0, Math.PI * 2);
+    ctx.fill();
+
+    // اسم فوق الرأس
+    ctx.fillStyle = "rgba(255,255,255,0.85)";
+    ctx.font = "bold 11px sans-serif";
+    ctx.textAlign = "center";
+    const label = isMonsterLook ? `${ent.name} (وحش)` : ent.name;
+    ctx.fillText(label, cx, head.sy - 6);
+  }
+
+  // رسم يد اللاعب في المنظور الأول (مسدس الشريف أو مخالب الوحش أو يد البريء)
+  function drawFirstPersonViewModel(w, h) {
+    const recoilOffset = gunRecoil * 18;
+    const baseX = w * 0.66;
+    const baseY = h * 0.82 + recoilOffset;
+
+    // ذراع اللاعب البشرية
+    ctx.fillStyle = "#e0ac69";
+    ctx.save();
+    ctx.translate(baseX, baseY);
+    ctx.rotate(-0.18);
+    ctx.fillRect(-24, -20, 110, 46);
+
+    if (player.role === "sheriff") {
+      // مسدس الشريف
+      ctx.fillStyle = "#1e293b";
+      ctx.fillRect(35, -36, 72, 22);
+      ctx.fillStyle = "#64748b";
+      ctx.fillRect(40, -40, 62, 7);
+      ctx.fillStyle = "#78350f";
+      ctx.fillRect(32, -16, 22, 34);
+
+      if (muzzleFlash > 0) {
+        ctx.fillStyle = "#fde047";
+        ctx.beginPath();
+        ctx.arc(118, -26, 22, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (player.role === "monster") {
+      // مخالب الوحش
+      ctx.strokeStyle = player.monsterForm ? "#ef4444" : "#f8fafc";
+      ctx.lineWidth = 4;
+      for (let i = -1; i <= 1; i++) {
+        ctx.beginPath();
+        ctx.moveTo(75, -10 + i * 10);
+        ctx.lineTo(118, -22 + i * 12);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  // الحلقة الرئيسية
+  let lastTime = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+    updateGame(dt);
+    render3D();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
